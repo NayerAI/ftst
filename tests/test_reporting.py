@@ -194,3 +194,16 @@ def test_plain_tqdm_without_env():
         bar.update(3)
     assert _reporter.get_reporter() is None
     assert not hasattr(bar, "_ftst_reporter")
+
+
+def test_titles_and_set_description_reach_the_dashboard(connected):
+    with tqdm(total=3, desc="download", file=io.StringIO()) as bar:
+        reporter = bar._ftst_reporter
+        reporter.flush(force=True)
+        assert connected.store_.dashboard(connected.key)["runs"][0]["bars"][0]["desc"] == "download"
+        bar.set_description("unpack")
+        reporter.flush(force=True)
+        assert connected.store_.dashboard(connected.key)["runs"][0]["bars"][0]["desc"] == "unpack"
+        bar.set_description_str("step 3/3")
+        reporter.flush(force=True)
+        assert connected.store_.dashboard(connected.key)["runs"][0]["bars"][0]["desc"] == "step 3/3"

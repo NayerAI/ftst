@@ -87,6 +87,12 @@ def _run_info(config):
     }
 
 
+def _title(prefix):
+    """tqdm stores set_description("x") as "x: "; show just "x" in the dashboard."""
+    text = str(prefix or "").strip()
+    return text[:-1].rstrip() if text.endswith(":") else text
+
+
 def snapshot(bar):
     """Return a JSON-friendly dict describing the current state of ``bar``."""
     d = bar.format_dict
@@ -101,7 +107,7 @@ def snapshot(bar):
         postfix = str(postfix).lstrip(", ")
     return {
         "id": bar._ftst_id,
-        "desc": str(d.get("prefix") or ""),
+        "desc": _title(d.get("prefix")),
         "n": n,
         "total": d.get("total"),
         "elapsed": elapsed,
