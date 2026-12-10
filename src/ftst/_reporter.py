@@ -276,9 +276,11 @@ class Reporter:
             return False
 
     def _warn(self, reason):
-        if self._warned or self.config.quiet:
+        if self._warned or self.config.quiet or os.environ.get("_FTST_WARNED"):
             return
         self._warned = True
+        # child processes started after this inherit the flag: one warning per program
+        os.environ["_FTST_WARNED"] = "1"
         try:
             msg = "ftst: cannot report progress to {} ({}); continuing without the dashboard.\n".format(
                 self.config.host, reason)

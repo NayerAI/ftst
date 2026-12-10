@@ -133,3 +133,31 @@ def test_config_from_env():
     assert _reporter.Config.from_env({"FTST_HOST": "https://x.dev"}).url == "https://x.dev/api/report"
     assert _reporter.Config.from_env({}) is None
     assert _reporter.Config.from_env({"FTST_HOST": "x", "FTST_INTERVAL": "nan?"}).interval == 1.0
+
+
+def test_only_one_warning_when_server_is_down(monkeypatch, capsys):
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    monkeypatch.delenv("FTST_QUIET")
+    monkeypatch.setenv("FTST_HOST", "127.0.0.1:{}".format(port))
+    monkeypatch.setenv("FTST_API", "k")
+    for _ in range(3):
+        with tqdm(total=2, file=io.StringIO()) as bar:
+            bar.update(2)
+        for _ in range(3):
+            bar._ftst_reporter.flush(force=True)
+    _reporter._reset_for_tests()
+    with tqdm(total=1, file=io.StringIO()) as bar:  # a new reporter, e.g. in a child process
+        bar.update()
+    bar._ftst_reporter.flush(force=True)
+    err = capsys.readouterr().err
+    assert err.count("ftst: cannot report progress") == 1
+
+
+def test_plain_tqdm_without_env():
+    with tqdm(total=3, file=io.StringIO()) as bar:
+        bar.update(3)
+    assert _reporter.get_reporter() is None
+    assert not hasattr(bar, "_ftst_reporter")

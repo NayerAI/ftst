@@ -8,7 +8,7 @@ from ftst.server import Store, make_server
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in ("FTST_HOST", "FTST_USER", "FTST_PASSWORD", "FTST_API", "FTST_NAME", "FTST_INTERVAL"):
+    for name in ("FTST_HOST", "FTST_USER", "FTST_PASSWORD", "FTST_API", "FTST_NAME", "FTST_INTERVAL", "_FTST_WARNED"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("FTST_QUIET", "1")
     _reporter._reset_for_tests()
