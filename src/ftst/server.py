@@ -3,9 +3,7 @@
 Standard library only: ``http.server`` for HTTP and ``sqlite3`` for storage, so
 the server runs anywhere Python does with no extra dependencies.
 """
-import base64
 import hashlib
-import hmac
 import json
 import os
 import re
@@ -251,7 +249,6 @@ class Handler(BaseHTTPRequestHandler):
 
     # set by make_server
     store = None
-    auth = None  # expected "Basic ..." header value, or None for no auth
     quiet = False
 
     # -- helpers ---------------------------------------------------------
@@ -280,19 +277,6 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, code, message):
         self._send(code, {"error": message})
 
-    def _authorized(self):
-        if self.auth is None:
-            return True
-        given = self.headers.get("Authorization") or ""
-        return hmac.compare_digest(given.encode("utf-8"), self.auth.encode("utf-8"))
-
-    def _require_auth(self):
-        if self._authorized():
-            return True
-        self._send(401, {"error": "authentication required"},
-                   headers={"WWW-Authenticate": 'Basic realm="ftst", charset="UTF-8"'})
-        return False
-
     def _key(self):
         return (self.headers.get("X-FTST-API") or "").strip()
 
@@ -314,8 +298,6 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/healthz":
             return self._send(200, {"ok": True, "version": __version__})
-        if not self._require_auth():
-            return
         if path in ("/", "/index.html"):
             page = (STATIC_DIR / "index.html").read_bytes()
             return self._send(200, page, "text/html; charset=utf-8", headers={
@@ -335,8 +317,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if not self._require_auth():
-            return
         try:
             body = self._body()
         except (ValueError, UnicodeDecodeError):
@@ -359,8 +339,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         parts = urlsplit(self.path)
-        if not self._require_auth():
-            return
         key = self._key()
         if not self.store.dashboard_exists(key):
             return self._error(404, "unknown dashboard key")
@@ -378,17 +356,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._error(404, "not found")
 
 
-def basic_auth_header(user, password):
-    raw = "{}:{}".format(user or "", password or "").encode("utf-8")
-    return "Basic " + base64.b64encode(raw).decode("ascii")
+def make_server(host="127.0.0.1", port=8765, store=None, quiet=False):
+    """Create (but do not start) a threaded HTTP server for ftst.
 
-
-def make_server(host="127.0.0.1", port=8765, store=None, user=None, password=None, quiet=False):
-    """Create (but do not start) a threaded HTTP server for ftst."""
-    auth = basic_auth_header(user, password) if (user or password) else None
+    The server does no authentication itself: put it behind a reverse proxy
+    (e.g. Caddy with ``basic_auth``) that checks FTST_USER / FTST_PASSWORD.
+    """
     handler = type("FtstHandler", (Handler,), {
         "store": store if store is not None else Store(),
-        "auth": auth,
         "quiet": quiet,
     })
     server = ThreadingHTTPServer((host, port), handler)
@@ -404,23 +379,20 @@ def _pruner(store, retention, stop):
             pass
 
 
-def serve(host="0.0.0.0", port=8765, db=None, user=None, password=None, retention_days=7.0, quiet=False):
+def serve(host="0.0.0.0", port=8765, db=None, retention_days=7.0, quiet=False):
     """Run the ftst server until interrupted."""
     store = Store(db or default_db_path())
     retention = max(0.0, retention_days) * 86400
     if retention:
         store.prune(time.time() - retention)
-    server = make_server(host, port, store=store, user=user, password=password, quiet=quiet)
+    server = make_server(host, port, store=store, quiet=quiet)
     stop = threading.Event()
     if retention:
         threading.Thread(target=_pruner, args=(store, retention, stop), daemon=True).start()
     shown = "localhost" if host in ("0.0.0.0", "::", "") else host
     print("ftst {} serving the dashboard on http://{}:{}/".format(__version__, shown, server.server_address[1]))
     print("  database: {}".format(store.path))
-    if user or password:
-        print("  basic auth: on (user {!r})".format(user or ""))
-    else:
-        print("  basic auth: OFF - set FTST_USER and FTST_PASSWORD (or --user/--password) to protect it")
+    print("  no built-in auth: put a reverse proxy with basic auth (e.g. Caddy) in front of it")
     sys.stdout.flush()
     try:
         server.serve_forever()

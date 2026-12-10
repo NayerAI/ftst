@@ -51,8 +51,8 @@ Set these where your program runs:
 | Variable | Meaning |
 | --- | --- |
 | `FTST_HOST` | URL of your `ftst serve` instance, e.g. `https://progress.example.org` or `myserver:8765` (http is assumed without a scheme) |
-| `FTST_USER` | basic auth user of the server |
-| `FTST_PASSWORD` | basic auth password of the server |
+| `FTST_USER` | basic auth user, checked by the reverse proxy in front of `ftst serve` |
+| `FTST_PASSWORD` | basic auth password, checked by the reverse proxy |
 | `FTST_API` | the API key of your dashboard (create one in the web UI) |
 | `FTST_NAME` | *optional* label for this run in the dashboard (defaults to the script name) |
 | `FTST_INTERVAL` | *optional* seconds between reports, default `1` |
@@ -80,7 +80,7 @@ ftst demo
 ## `ftst serve`
 
 ```bash
-FTST_USER=me FTST_PASSWORD=secret ftst serve --port 8765 --data-dir /var/lib/ftst
+ftst serve --port 8765 --data-dir /var/lib/ftst
 ```
 
 | Flag | Env | Default |
@@ -89,14 +89,26 @@ FTST_USER=me FTST_PASSWORD=secret ftst serve --port 8765 --data-dir /var/lib/fts
 | `--port` | `FTST_PORT` | `8765` |
 | `--data-dir` | `FTST_DATA_DIR` | stores `ftst.db` there |
 | `--db` | `FTST_DB` | `~/.local/share/ftst/ftst.db` (wins over `--data-dir`) |
-| `--user` | `FTST_USER` | none (auth off, with a warning) |
-| `--password` | `FTST_PASSWORD` | none |
 | `--retention-days` |  | `7` (runs not heard from for this long are deleted; `0` keeps them) |
 | `--quiet` |  | log every request unless set |
 
-The server uses only the Python standard library (`http.server` + SQLite). Basic auth protects the dashboard
-and the API; `GET /healthz` is left open for health checks. Basic auth sends the password with every request,
-so put the server behind HTTPS (for example a Caddy or nginx reverse proxy) if it is reachable from the internet.
+The server uses only the Python standard library (`http.server` + SQLite).
+
+**Authentication is left to a reverse proxy.** `ftst serve` has no login of its own; the clients send
+`FTST_USER` / `FTST_PASSWORD` as HTTP basic auth, which your proxy checks. With Caddy:
+
+```caddy
+progress.example.org {
+    basic_auth {
+        # generate the hash with: caddy hash-password
+        me $2a$14$...
+    }
+    reverse_proxy 127.0.0.1:8765
+}
+```
+
+The browser asks for the same user and password when you open the dashboard. Bind `ftst serve` to
+`127.0.0.1` (`--host 127.0.0.1`) or a private network so it is only reachable through the proxy.
 
 ### The dashboard
 
@@ -126,7 +138,7 @@ All endpoints take the dashboard key in the `X-FTST-API` header.
 | `GET` | `/api/dashboard` | runs and bars of the dashboard |
 | `DELETE` | `/api/runs/<id>` | remove one run |
 | `DELETE` | `/api/runs?finished=1` | remove every run that is no longer running |
-| `GET` | `/healthz` | health check, no auth |
+| `GET` | `/healthz` | health check |
 
 ## Development
 

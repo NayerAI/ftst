@@ -62,12 +62,45 @@ def test_nested_bars_keep_order(connected):
     assert bars[1]["leave"] is False
 
 
-def test_wrong_password_never_raises(connected, monkeypatch):
-    monkeypatch.setenv("FTST_PASSWORD", "wrong")
-    with tqdm(total=3, file=io.StringIO()) as bar:
-        bar.update(3)
-    assert bar._ftst_reporter.flush(force=True) is False
-    assert connected.store_.dashboard(connected.key)["runs"] == []
+def test_client_sends_basic_auth_for_the_proxy(monkeypatch):
+    """FTST_USER / FTST_PASSWORD go out as basic auth, for a proxy such as Caddy."""
+    import base64
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append((self.headers.get("Authorization"), self.headers.get("X-FTST-API")))
+            self.rfile.read(int(self.headers["Content-Length"]))
+            ok = self.headers.get("Authorization") == "Basic " + base64.b64encode(b"user:pw").decode()
+            self.send_response(200 if ok else 401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    proxy = HTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("FTST_HOST", "127.0.0.1:{}".format(proxy.server_address[1]))
+        monkeypatch.setenv("FTST_API", "ftst_key")
+        monkeypatch.setenv("FTST_USER", "user")
+        monkeypatch.setenv("FTST_PASSWORD", "pw")
+        with tqdm(total=1, file=io.StringIO()) as bar:
+            bar.update()
+        assert bar._ftst_reporter.flush(force=True) is True
+        assert seen[-1] == ("Basic " + base64.b64encode(b"user:pw").decode(), "ftst_key")
+
+        _reporter._reset_for_tests()
+        monkeypatch.setenv("FTST_PASSWORD", "wrong")
+        with tqdm(total=1, file=io.StringIO()) as bar:  # a 401 from the proxy never raises
+            bar.update()
+        assert bar._ftst_reporter.flush(force=True) is False
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
 
 
 def test_unknown_api_key_never_raises(connected, monkeypatch):

@@ -14,7 +14,7 @@ def _serve(args):
     db = args.db
     if not db and args.data_dir:
         db = os.path.join(args.data_dir, "ftst.db")
-    serve(host=args.host, port=args.port, db=db, user=args.user, password=args.password,
+    serve(host=args.host, port=args.port, db=db,
           retention_days=args.retention_days, quiet=args.quiet)
     return 0
 
@@ -50,10 +50,6 @@ def build_parser():
     serve.add_argument("--data-dir", default=os.environ.get("FTST_DATA_DIR"),
                        help="directory for all persistent state, stored as ftst.db inside it "
                             "(env FTST_DATA_DIR; --db wins if both are given)")
-    serve.add_argument("--user", default=os.environ.get("FTST_USER"),
-                       help="basic auth user (default: env FTST_USER)")
-    serve.add_argument("--password", default=os.environ.get("FTST_PASSWORD"),
-                       help="basic auth password (default: env FTST_PASSWORD)")
     serve.add_argument("--retention-days", type=float, default=7.0,
                        help="forget runs not heard from for this many days, 0 keeps them (default: 7)")
     serve.add_argument("--quiet", action="store_true", help="do not log every request")

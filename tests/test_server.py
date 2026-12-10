@@ -8,10 +8,9 @@ import pytest
 
 from ftst.server import Store
 
-AUTH = "Basic " + base64.b64encode(b"user:pw").decode()
 
 
-def call(server, method, path, body=None, key=None, auth=AUTH):
+def call(server, method, path, body=None, key=None, auth=None):
     headers = {"Content-Type": "application/json"}
     if auth:
         headers["Authorization"] = auth
@@ -33,10 +32,11 @@ def report(run_id="r1", bars=None, exited=False):
             "bars": bars if bars is not None else [{"id": "b1", "desc": "x", "n": 1, "total": 2}]}
 
 
-def test_auth_required_everywhere_but_health(server):
-    assert call(server, "GET", "/", auth=None)[0] == 401
-    assert call(server, "POST", "/api/dashboards", {}, auth=None)[0] == 401
-    assert call(server, "POST", "/api/dashboards", {}, auth="Basic " + base64.b64encode(b"user:no").decode())[0] == 401
+def test_server_has_no_auth_of_its_own(server):
+    """Basic auth is the reverse proxy's job; the client's header is simply ignored."""
+    assert call(server, "POST", "/api/dashboards", {}, auth=None)[0] == 201
+    assert call(server, "POST", "/api/dashboards", {}, auth="Basic " + base64.b64encode(b"x:y").decode())[0] == 201
+    assert call(server, "GET", "/", auth=None)[0] == 200
     assert call(server, "GET", "/healthz", auth=None)[0] == 200
 
 
@@ -123,21 +123,6 @@ def test_prune():
     store.report(key, report("new"), now=1000)
     assert store.prune(500) == 1
     assert [r["id"] for r in store.dashboard(key, now=1000)["runs"]] == ["new"]
-
-
-def test_no_auth_mode():
-    import threading
-
-    from ftst.server import make_server
-
-    srv = make_server("127.0.0.1", 0, store=Store(), quiet=True)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    srv.base = "http://127.0.0.1:{}".format(srv.server_address[1])
-    try:
-        assert call(srv, "POST", "/api/dashboards", {}, auth=None)[0] == 201
-    finally:
-        srv.shutdown()
-        srv.server_close()
 
 
 @pytest.mark.parametrize("argv", [["--version"], ["serve", "--help"]])

@@ -18,9 +18,9 @@ def clean_env(monkeypatch):
 
 @pytest.fixture
 def server():
-    """A live ftst server on a free port with basic auth user/pw."""
+    """A live ftst server on a free port."""
     store = Store(":memory:")
-    srv = make_server("127.0.0.1", 0, store=store, user="user", password="pw", quiet=True)
+    srv = make_server("127.0.0.1", 0, store=store, quiet=True)
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     srv.base = "http://127.0.0.1:{}".format(srv.server_address[1])
