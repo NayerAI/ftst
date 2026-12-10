@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0d1a">
+<title>ftst · live progress</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2300d4ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='12' width='28' height='8' rx='4' fill='%23ffffff22'/%3E%3Crect x='2' y='12' width='19' height='8' rx='4' fill='url(%23g)'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0b0d1a;
+  --text: #eef0ff;
+  --muted: rgba(226, 230, 255, .62);
+  --faint: rgba(226, 230, 255, .38);
+  --glass: rgba(255, 255, 255, .065);
+  --glass-strong: rgba(255, 255, 255, .1);
+  --glass-hover: rgba(255, 255, 255, .13);
+  --border: rgba(255, 255, 255, .13);
+  --border-strong: rgba(255, 255, 255, .22);
+  --track: rgba(255, 255, 255, .09);
+  --shadow: 0 10px 40px -12px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08);
+  --accent-a: #7c5cff;
+  --accent-b: #00d4ff;
+  --accent: linear-gradient(90deg, var(--accent-a), var(--accent-b));
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #fb7185;
+  --radius: 22px;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --blob1: #6d28d9; --blob2: #0891b2; --blob3: #db2777;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eef1fb;
+    --text: #151833;
+    --muted: rgba(21, 24, 51, .62);
+    --faint: rgba(21, 24, 51, .42);
+    --glass: rgba(255, 255, 255, .55);
+    --glass-strong: rgba(255, 255, 255, .7);
+    --glass-hover: rgba(255, 255, 255, .85);
+    --border: rgba(255, 255, 255, .75);
+    --border-strong: rgba(21, 24, 51, .14);
+    --track: rgba(21, 24, 51, .08);
+    --shadow: 0 10px 40px -14px rgba(40, 40, 100, .28), inset 0 1px 0 rgba(255, 255, 255, .9);
+    --blob1: #a78bfa; --blob2: #67e8f9; --blob3: #f9a8d4;
+    --ok: #059669; --warn: #d97706; --bad: #e11d48;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+/* aurora background */
+.aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.aurora i { position: absolute; width: 52vmax; height: 52vmax; border-radius: 50%; filter: blur(90px); opacity: .55; animation: drift 26s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { background: var(--blob1); top: -18vmax; left: -12vmax; }
+.aurora i:nth-child(2) { background: var(--blob2); bottom: -22vmax; right: -14vmax; animation-delay: -9s; }
+.aurora i:nth-child(3) { background: var(--blob3); top: 30%; left: 45%; width: 34vmax; height: 34vmax; opacity: .3; animation-delay: -17s; }
+.aurora::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(to bottom, rgba(0,0,0,.8), transparent 80%); }
+@keyframes drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vmax, 4vmax) scale(1.08); } 100% { transform: translate(-4vmax, 7vmax) scale(.95); } }
+@media (prefers-reduced-motion: reduce) { .aurora i, .fill::after, .indeterminate .fill { animation: none !important; } }
+
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+.hidden { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5em;
+  padding: .62em 1.1em; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--glass-strong); transition: background .2s, transform .15s, border-color .2s;
+  white-space: nowrap; font-weight: 550;
+}
+.btn:hover { background: var(--glass-hover); border-color: var(--border-strong); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 8px 24px -8px rgba(124, 92, 255, .7); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.small { padding: .38em .8em; font-size: 13px; border-radius: 11px; }
+.btn.icon { padding: .45em; border-radius: 11px; width: 34px; height: 34px; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.btn.danger:hover { color: var(--bad); }
+input.field {
+  width: 100%; padding: .8em 1em; border-radius: 14px; border: 1px solid var(--border);
+  background: rgba(0, 0, 0, .18); outline: none; font-family: var(--mono); font-size: 14px;
+  transition: border-color .2s, box-shadow .2s;
+}
+@media (prefers-color-scheme: light) { input.field { background: rgba(255, 255, 255, .6); } }
+input.field:focus { border-color: var(--accent-a); box-shadow: 0 0 0 4px rgba(124, 92, 255, .2); }
+.logo { display: inline-flex; align-items: center; gap: .55em; font-weight: 750; letter-spacing: -.02em; }
+.logo .mark { width: 30px; height: 30px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; box-shadow: 0 6px 18px -6px rgba(0, 212, 255, .7); }
+.logo .mark span { width: 16px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.95); box-shadow: 0 -7px 0 -1px rgba(255,255,255,.55), 0 7px 0 -1px rgba(255,255,255,.55); }
+.grad-text { background: var(--accent); -webkit-background-clip: text; background-clip: text; color: transparent; }
+code, .mono { font-family: var(--mono); }
+
+/* onboarding */
+#welcome { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.welcome-card { width: min(560px, 100%); padding: clamp(26px, 5vw, 44px); }
+.welcome-card h1 { font-size: clamp(30px, 6vw, 42px); line-height: 1.1; margin: 22px 0 10px; letter-spacing: -.035em; }
+.welcome-card p.lead { color: var(--muted); margin: 0 0 28px; font-size: 16px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.choice { text-align: left; padding: 20px; border-radius: 18px; border: 1px solid var(--border); background: var(--glass-strong); transition: all .2s; display: flex; flex-direction: column; gap: 6px; }
+.choice:hover { background: var(--glass-hover); transform: translateY(-2px); border-color: var(--border-strong); }
+.choice b { font-size: 16px; }
+.choice small { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.choice .ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 8px; background: var(--accent); color: #fff; }
+.choice.alt .ic { background: var(--glass-hover); color: var(--text); border: 1px solid var(--border); }
+.choice .ic svg { width: 19px; height: 19px; }
+@media (max-width: 520px) { .choices { grid-template-columns: 1fr; } }
+.step h2 { margin: 20px 0 6px; font-size: 22px; letter-spacing: -.02em; }
+.step p { color: var(--muted); margin: 0 0 18px; }
+.keybox { display: flex; gap: 8px; align-items: stretch; }
+.keybox .field { flex: 1; min-width: 0; }
+.snippet { position: relative; margin: 14px 0 4px; padding: 14px 16px; border-radius: 14px; background: rgba(0, 0, 0, .28); border: 1px solid var(--border); font-family: var(--mono); font-size: 12.5px; line-height: 1.7; overflow-x: auto; white-space: pre; color: var(--muted); }
+@media (prefers-color-scheme: light) { .snippet { background: rgba(255, 255, 255, .6); } }
+.snippet .k { color: var(--accent-b); }
+.snippet .copy-snippet { position: absolute; top: 8px; right: 8px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row.end { justify-content: flex-end; margin-top: 22px; }
+.err { color: var(--bad); font-size: 14px; min-height: 1.5em; margin-top: 8px; }
+.notice { font-size: 13px; color: var(--faint); margin-top: 14px; }
+
+/* dashboard */
+#app { max-width: 1480px; margin: 0 auto; padding: 18px clamp(12px, 3vw, 32px) 60px; }
+.topbar { position: sticky; top: 12px; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px; flex-wrap: wrap; }
+.topbar .logo { font-size: 19px; }
+.live-ind { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); padding: 4px 10px; border-radius: 999px; background: var(--glass); border: 1px solid var(--border); }
+.live-ind i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 2s infinite; }
+.live-ind.off i { background: var(--bad); animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, .6); } 70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); } }
+.spacer { flex: 1; }
+.seg { display: inline-flex; padding: 3px; border-radius: 13px; background: rgba(0,0,0,.18); border: 1px solid var(--border); }
+@media (prefers-color-scheme: light) { .seg { background: rgba(255,255,255,.5); } }
+.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 10px; font-size: 13px; color: var(--muted); font-weight: 550; }
+.seg button.on { background: var(--glass-hover); color: var(--text); box-shadow: 0 2px 8px -2px rgba(0,0,0,.3); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.stat { padding: 16px 18px; }
+.stat .v { font-size: 28px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .topbar .hide-sm { display: none; } }
+.runs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 16px; align-items: start; }
+.run { padding: 18px 18px 8px; animation: rise .35s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.run-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.run-title { min-width: 0; flex: 1; }
+.run-title b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.01em; }
+.run-title small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-title small .mono { font-size: 12px; }
+.pill { font-size: 11.5px; font-weight: 650; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .06em; border: 1px solid currentColor; white-space: nowrap; flex: none; }
+.pill.running { color: var(--accent-b); background: rgba(0, 212, 255, .1); }
+.pill.idle { color: var(--muted); background: var(--glass); }
+.pill.finished { color: var(--ok); background: rgba(52, 211, 153, .1); }
+.pill.stopped { color: var(--warn); background: rgba(251, 191, 36, .1); }
+.pill.lost { color: var(--bad); background: rgba(251, 113, 133, .1); }
+.run .del { opacity: .55; margin: -4px -6px 0 0; }
+.run .del:hover { opacity: 1; }
+.bar { padding: 12px 0 14px; border-top: 1px solid var(--border); }
+.bar:first-child { border-top: 0; }
+.bar.child { padding-left: 16px; }
+.bar-top { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.bar-top .desc { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-top .pct { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; }
+.track { position: relative; height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.2); }
+.fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; overflow: hidden; background: var(--accent); transition: width .6s cubic-bezier(.2, .8, .2, 1); box-shadow: 0 0 16px rgba(0, 212, 255, .45); }
+.bar.live .fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); transform: translateX(-100%); animation: shimmer 1.8s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+.bar.done .fill { background: linear-gradient(90deg, #10b981, #34d399); box-shadow: 0 0 14px rgba(52, 211, 153, .35); }
+.bar.halted .fill { background: linear-gradient(90deg, #f59e0b, #fbbf24); box-shadow: none; }
+.indeterminate .fill { width: 30% !important; animation: slide 1.6s ease-in-out infinite; transition: none; }
+@keyframes slide { 0% { left: -30%; } 100% { left: 100%; } }
+.bar.halted.indeterminate .fill, .bar.done.indeterminate .fill { animation: none; width: 100% !important; left: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta span b { color: var(--text); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { font-family: var(--mono); font-size: 11.5px; padding: 2px 8px; border-radius: 8px; background: var(--glass-strong); border: 1px solid var(--border); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip b { color: var(--text); font-weight: 600; }
+.more { font-size: 12.5px; color: var(--faint); padding: 2px 0 12px; }
+.empty { padding: clamp(26px, 5vw, 48px); text-align: center; max-width: 720px; margin: 40px auto; }
+.empty h2 { margin: 0 0 8px; letter-spacing: -.02em; }
+.empty p { color: var(--muted); margin: 0 auto 6px; max-width: 520px; }
+.empty .snippet { text-align: left; }
+
+/* modal + toast */
+.backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(5, 6, 15, .45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 18px; animation: fade .2s; }
+@keyframes fade { from { opacity: 0; } }
+.modal { width: min(620px, 100%); padding: 26px; max-height: 92vh; overflow: auto; background: var(--glass-strong); }
+.modal h2 { margin: 0 0 6px; letter-spacing: -.02em; }
+.modal p { color: var(--muted); margin: 0 0 12px; }
+.modal h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); margin: 20px 0 8px; }
+.toast { position: fixed; left: 50%; bottom: 26px; z-index: 30; transform: translate(-50%, 20px); opacity: 0; padding: 10px 18px; font-size: 14px; transition: all .3s; pointer-events: none; background: var(--glass-strong); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- First visit: create or join -->
+<main id="welcome" class="hidden">
+  <section class="glass welcome-card">
+    <div class="logo"><span class="mark"><span></span></span><span>ftst</span></div>
+
+    <div id="step-choose" class="step">
+      <h1>Your progress bars,<br><span class="grad-text">live from anywhere.</span></h1>
+      <p class="lead">Every <code>ftst</code> progress bar running on your machines, streamed into one dashboard.</p>
+      <div class="choices">
+        <button class="choice" id="btn-create">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          <b>Create new dashboard</b>
+          <small>Get a fresh API key for your <code>FTST_API</code> variable.</small>
+        </button>
+        <button class="choice alt" id="btn-join">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 7l3 3M18.5 4.5l2 2"/></svg></span>
+          <b>Join dashboard</b>
+          <small>Paste an API key you already have.</small>
+        </button>
+      </div>
+      <div class="err" id="choose-err"></div>
+    </div>
+
+    <div id="step-created" class="step hidden">
+      <h2>Your new dashboard is ready</h2>
+      <p>Copy this API key now and put it in <code>FTST_API</code>. Anyone with the key can see this dashboard.</p>
+      <div class="keybox">
+        <input class="field" id="new-key" readonly aria-label="New API key">
+        <button class="btn" data-copy-from="new-key">Copy</button>
+      </div>
+      <div class="snippet" id="created-snippet"></div>
+      <div class="row end">
+        <button class="btn" id="created-back">Back</button>
+        <button class="btn primary" id="created-open">Open dashboard</button>
+      </div>
+    </div>
+
+    <div id="step-join" class="step hidden">
+      <h2>Join a dashboard</h2>
+      <p>Paste the API key that your programs use in <code>FTST_API</code>.</p>
+      <form id="join-form" class="keybox" autocomplete="off">
+        <input class="field" id="join-key" placeholder="ftst_…" aria-label="API key" spellcheck="false">
+        <button class="btn primary" type="submit">Join</button>
+      </form>
+      <div class="err" id="join-err"></div>
+      <div class="row end"><button class="btn" id="join-back">Back</button></div>
+    </div>
+  </section>
+</main>
+
+<!-- Dashboard -->
+<div id="app" class="hidden">
+  <header class="glass topbar">
+    <div class="logo"><span class="mark"><span></span></span><span>ftst</span></div>
+    <span class="live-ind" id="live"><i></i><span>Live</span></span>
+    <div class="spacer"></div>
+    <div class="seg" role="tablist" aria-label="Filter runs">
+      <button class="on" data-filter="active">Active</button>
+      <button data-filter="all">All</button>
+    </div>
+    <button class="btn small hide-sm" id="btn-clear" title="Remove finished, stopped and lost runs">Clear finished</button>
+    <button class="btn icon" id="btn-setup" title="Setup and API key" aria-label="Setup and API key">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 7l3 3M18.5 4.5l2 2"/></svg>
+    </button>
+  </header>
+
+  <section class="stats">
+    <div class="glass stat"><div class="v" id="s-running">0</div><div class="l">Running</div></div>
+    <div class="glass stat"><div class="v" id="s-bars">0</div><div class="l">Active bars</div></div>
+    <div class="glass stat"><div class="v" id="s-finished">0</div><div class="l">Finished</div></div>
+    <div class="glass stat"><div class="v" id="s-hosts">0</div><div class="l">Hosts</div></div>
+  </section>
+
+  <section class="runs" id="runs"></section>
+
+  <section class="glass empty hidden" id="empty">
+    <h2 id="empty-title">Waiting for progress…</h2>
+    <p id="empty-text">Set these variables where your code runs and use <code>from ftst import tqdm</code> instead of tqdm. Try it with <code>ftst demo</code>.</p>
+    <div class="snippet" id="empty-snippet"></div>
+  </section>
+</div>
+
+<div class="backdrop hidden" id="setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+  <div class="glass modal">
+    <h2 id="setup-title">Setup</h2>
+    <p>Programs that report to this dashboard need these environment variables.</p>
+    <h3>API key</h3>
+    <div class="keybox">
+      <input class="field" id="cur-key" readonly aria-label="Current API key">
+      <button class="btn" data-copy-from="cur-key">Copy</button>
+    </div>
+    <h3>Environment</h3>
+    <div class="snippet" id="setup-snippet"></div>
+    <h3>Python</h3>
+    <div class="snippet"><span class="k">from</span> ftst <span class="k">import</span> tqdm, trange   <span style="opacity:.6"># instead of: from tqdm import …</span></div>
+    <div class="row end">
+      <button class="btn danger" id="btn-leave">Leave dashboard</button>
+      <button class="btn primary" id="setup-close">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast glass" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  var STORE_KEY = "ftst:apiKey";
+  var FILTER_KEY = "ftst:filter";
+  var POLL_MS = 1000;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var key = null;
+  var filter = localStorage.getItem(FILTER_KEY) || "active";
+  var pollTimer = null;
+  var lastData = null;
+  var fetchedAt = 0;
+  var failures = 0;
+  var runEls = {};
+
+  // ---------- helpers ----------
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function api(method, path, body) {
+    var headers = { "Accept": "application/json" };
+    if (key) headers["X-FTST-API"] = key;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(path, {
+      method: method, headers: headers, credentials: "same-origin", cache: "no-store",
+      body: body === undefined ? undefined : JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) { var e = new Error(data.error || ("HTTP " + r.status)); e.status = r.status; throw e; }
+        return data;
+      });
+    });
+  }
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("show"); }, 1800);
+  }
+  function copy(text) {
+    function fallback() {
+      var ta = el("textarea"); ta.value = text; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta);
+      ta.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta); toast(ok ? "Copied to clipboard" : "Press Ctrl+C to copy");
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { toast("Copied to clipboard"); }, fallback);
+    } else { fallback(); }
+  }
+  function fmtNum(x, scale, divisor) {
+    if (x == null || !isFinite(x)) return "?";
+    if (scale) {
+      var units = ["", "k", "M", "G", "T", "P", "E", "Z"]; divisor = divisor || 1000;
+      for (var i = 0; i < units.length; i++) {
+        if (Math.abs(x) < 999.5) {
+          if (Math.abs(x) < 99.95) { if (Math.abs(x) < 9.995) return x.toFixed(2) + units[i]; return x.toFixed(1) + units[i]; }
+          return x.toFixed(0) + units[i];
+        }
+        x /= divisor;
+      }
+      return x.toFixed(1) + "Y";
+    }
+    if (Number.isInteger(x)) return x.toLocaleString();
+    return (Math.round(x * 100) / 100).toLocaleString();
+  }
+  function fmtTime(s) {
+    if (s == null || !isFinite(s) || s < 0) return "?";
+    s = Math.round(s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    var mm = (h ? String(m).padStart(2, "0") : String(m).padStart(2, "0")), ss = String(sec).padStart(2, "0");
+    if (h >= 24) return Math.floor(h / 24) + "d " + (h % 24) + "h";
+    return h ? h + ":" + mm + ":" + ss : mm + ":" + ss;
+  }
+  function fmtAgo(seconds) {
+    if (seconds < 45) return "just now";
+    var m = Math.round(seconds / 60);
+    if (m < 60) return m + " min ago";
+    var h = Math.round(m / 60);
+    if (h < 24) return h + " h ago";
+    return Math.round(h / 24) + " d ago";
+  }
+  function runTitle(run) {
+    if (run.name) return run.name;
+    var argv = (run.argv || "").trim();
+    if (!argv) return "python";
+    var parts = argv.split(/\s+/), first = parts[0];
+    if (/(^|\/)python[\d.]*$/.test(first) && parts[1]) {
+      first = parts[1] === "-m" && parts[2] ? parts[2] : parts[1];
+    }
+    return first.split("/").pop() || argv;
+  }
+  function envSnippet(target) {
+    target.textContent = "";
+    var lines = [
+      ["FTST_HOST", location.origin],
+      ["FTST_USER", "<user>"],
+      ["FTST_PASSWORD", "<password>"],
+      ["FTST_API", key || "<api key>"]
+    ];
+    lines.forEach(function (l, i) {
+      target.appendChild(document.createTextNode("export "));
+      target.appendChild(el("span", "k", l[0]));
+      target.appendChild(document.createTextNode("=" + l[1] + (i < lines.length - 1 ? "\n" : "")));
+    });
+    var b = el("button", "btn small copy-snippet", "Copy");
+    b.addEventListener("click", function () {
+      copy(lines.map(function (l) { return "export " + l[0] + "=" + l[1]; }).join("\n"));
+    });
+    target.appendChild(b);
+  }
+
+  // ---------- views ----------
+  function showStep(name) {
+    ["choose", "created", "join"].forEach(function (s) { $("step-" + s).classList.toggle("hidden", s !== name); });
+  }
+  function showWelcome(message) {
+    stopPolling();
+    $("app").classList.add("hidden");
+    $("welcome").classList.remove("hidden");
+    showStep("choose");
+    $("choose-err").textContent = message || "";
+  }
+  function showDashboard() {
+    $("welcome").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    setFilter(filter);
+    startPolling();
+  }
+  function setKey(k) {
+    key = k;
+    if (k) localStorage.setItem(STORE_KEY, k); else localStorage.removeItem(STORE_KEY);
+    runEls = {}; $("runs").textContent = ""; lastData = null;
+  }
+
+  // ---------- onboarding ----------
+  $("btn-create").addEventListener("click", function () {
+    var btn = this; btn.disabled = true;
+    api("POST", "/api/dashboards", {}).then(function (data) {
+      key = data.key;
+      $("new-key").value = data.key;
+      envSnippet($("created-snippet"));
+      showStep("created");
+    }).catch(function (e) {
+      $("choose-err").textContent = "Could not create a dashboard: " + e.message;
+    }).then(function () { btn.disabled = false; });
+  });
+  $("created-open").addEventListener("click", function () { setKey($("new-key").value); showDashboard(); });
+  $("created-back").addEventListener("click", function () { key = null; showStep("choose"); });
+  $("btn-join").addEventListener("click", function () {
+    $("join-err").textContent = ""; showStep("join"); setTimeout(function () { $("join-key").focus(); }, 30);
+  });
+  $("join-back").addEventListener("click", function () { showStep("choose"); });
+  $("join-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var k = $("join-key").value.trim().replace(/^export\s+FTST_API=/, "").replace(/^["']|["']$/g, "");
+    if (!k) { $("join-err").textContent = "Paste an API key first."; return; }
+    key = k;
+    api("POST", "/api/dashboards/check", {}).then(function () {
+      setKey(k); $("join-key").value = ""; showDashboard();
+    }).catch(function (e) {
+      key = null;
+      $("join-err").textContent = e.status === 404 ? "No dashboard has this key. Check for typos." : "Could not reach the server: " + e.message;
+    });
+  });
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest("[data-copy-from]");
+    if (t) copy($(t.getAttribute("data-copy-from")).value);
+  });
+
+  // ---------- dashboard chrome ----------
+  function setFilter(f) {
+    filter = f; localStorage.setItem(FILTER_KEY, f);
+    document.querySelectorAll("[data-filter]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-filter") === f); });
+    if (lastData) render(lastData);
+  }
+  document.querySelectorAll("[data-filter]").forEach(function (b) {
+    b.addEventListener("click", function () { setFilter(b.getAttribute("data-filter")); });
+  });
+  $("btn-setup").addEventListener("click", function () {
+    $("cur-key").value = key || ""; envSnippet($("setup-snippet"));
+    $("setup-modal").classList.remove("hidden");
+  });
+  function closeModal() { $("setup-modal").classList.add("hidden"); }
+  $("setup-close").addEventListener("click", closeModal);
+  $("setup-modal").addEventListener("click", function (ev) { if (ev.target === this) closeModal(); });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closeModal(); });
+  $("btn-leave").addEventListener("click", function () {
+    closeModal(); setKey(null);
+    showWelcome("You left the dashboard. Join it again any time with its API key.");
+  });
+  $("btn-clear").addEventListener("click", function () {
+    api("DELETE", "/api/runs?finished=1").then(function (d) {
+      toast(d.deleted ? "Removed " + d.deleted + " run" + (d.deleted === 1 ? "" : "s") : "Nothing to clear");
+      poll();
+    }).catch(function (e) { toast("Failed: " + e.message); });
+  });
+
+  // ---------- polling ----------
+  function startPolling() { stopPolling(); poll(); }
+  function stopPolling() { clearTimeout(pollTimer); pollTimer = null; }
+  function schedule() {
+    clearTimeout(pollTimer);
+    var delay = failures ? Math.min(15000, POLL_MS * Math.pow(2, failures)) : POLL_MS;
+    pollTimer = setTimeout(poll, document.hidden ? Math.max(delay, 5000) : delay);
+  }
+  function poll() {
+    if (!key) return;
+    api("GET", "/api/dashboard").then(function (data) {
+      failures = 0; setLive(true);
+      lastData = data; fetchedAt = Date.now();
+      render(data);
+      schedule();
+    }).catch(function (e) {
+      if (e.status === 404) {
+        setKey(null);
+        showWelcome("That dashboard no longer exists on this server. Create a new one or join another.");
+        return;
+      }
+      failures++; setLive(false); schedule();
+    });
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && key) startPolling(); });
+  function setLive(ok) {
+    $("live").classList.toggle("off", !ok);
+    $("live").lastChild.textContent = ok ? "Live" : "Reconnecting…";
+  }
+
+  // ---------- rendering ----------
+  function isActive(run) { return run.status === "running" || run.status === "idle"; }
+
+  function render(data) {
+    var runs = data.runs || [];
+    var running = runs.filter(isActive);
+    var hosts = {};
+    var activeBars = 0, finished = 0;
+    runs.forEach(function (r) {
+      hosts[r.host] = 1;
+      if (r.status === "finished") finished++;
+      if (isActive(r)) r.bars.forEach(function (b) { if (!b.closed) activeBars++; });
+    });
+    $("s-running").textContent = running.length;
+    $("s-bars").textContent = activeBars;
+    $("s-finished").textContent = finished;
+    $("s-hosts").textContent = Object.keys(hosts).length;
+
+    var shown = filter === "active" ? running : runs;
+    var container = $("runs");
+    var seen = {};
+    shown.forEach(function (run, idx) {
+      seen[run.id] = 1;
+      var node = runEls[run.id] || (runEls[run.id] = buildRun(run));
+      updateRun(node, run, data);
+      if (container.children[idx] !== node.root) container.insertBefore(node.root, container.children[idx] || null);
+    });
+    Object.keys(runEls).forEach(function (id) {
+      if (!seen[id]) { var n = runEls[id]; if (n.root.parentNode) n.root.parentNode.removeChild(n.root); delete runEls[id]; }
+    });
+
+    var empty = shown.length === 0;
+    $("empty").classList.toggle("hidden", !empty);
+    if (empty) {
+      var none = runs.length === 0;
+      $("empty-title").textContent = none ? "Waiting for progress…" : "Nothing running right now";
+      $("empty-text").textContent = none
+        ? "Set these variables where your code runs and import tqdm from ftst. Try it with: ftst demo"
+        : "All runs have finished. Switch to “All” to see them.";
+      $("empty-snippet").classList.toggle("hidden", !none);
+      if (none && !$("empty-snippet").childNodes.length) envSnippet($("empty-snippet"));
+    }
+  }
+
+  function buildRun(run) {
+    var root = el("article", "glass run");
+    var head = el("div", "run-head");
+    var title = el("div", "run-title");
+    var name = el("b"); var sub = el("small");
+    title.appendChild(name); title.appendChild(sub);
+    var pill = el("span", "pill");
+    var del = el("button", "btn icon small del");
+    del.title = "Remove this run"; del.setAttribute("aria-label", "Remove this run");
+    del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    del.addEventListener("click", function () {
+      api("DELETE", "/api/runs/" + encodeURIComponent(root.dataset.id)).then(poll, function (e) { toast("Failed: " + e.message); });
+    });
+    head.appendChild(title); head.appendChild(pill); head.appendChild(del);
+    var bars = el("div", "bars");
+    var more = el("div", "more hidden");
+    root.appendChild(head); root.appendChild(bars); root.appendChild(more);
+    return { root: root, name: name, sub: sub, pill: pill, del: del, bars: bars, more: more, barEls: {} };
+  }
+
+  function updateRun(node, run, data) {
+    node.root.dataset.id = run.id;
+    node.name.textContent = runTitle(run);
+    node.name.title = run.argv || "";
+    var now = data.now + (Date.now() - fetchedAt) / 1000;
+    node.sub.textContent = "";
+    node.sub.appendChild(document.createTextNode(run.host + " · pid "));
+    node.sub.appendChild(el("span", "mono", String(run.pid)));
+    node.sub.appendChild(document.createTextNode(" · started " + fmtAgo(now - (run.started || run.first_seen))));
+    if (run.status === "lost") node.sub.appendChild(document.createTextNode(" · last seen " + fmtAgo(now - run.last_seen)));
+    node.pill.className = "pill " + run.status;
+    node.pill.textContent = run.status;
+    node.del.classList.toggle("hidden", run.status === "running");
+
+    var visible = run.bars.filter(function (b) { return !(b.closed && b.leave === false); });
+    if (!visible.length && run.bars.length) visible = run.bars.slice(-1);
+    var hiddenCount = run.bars.length - visible.length;
+    var seen = {};
+    visible.forEach(function (bar, idx) {
+      seen[bar.id] = 1;
+      var b = node.barEls[bar.id] || (node.barEls[bar.id] = buildBar());
+      updateBar(b, bar, run, data);
+      if (node.bars.children[idx] !== b.root) node.bars.insertBefore(b.root, node.bars.children[idx] || null);
+    });
+    Object.keys(node.barEls).forEach(function (id) {
+      if (!seen[id]) { var b = node.barEls[id]; if (b.root.parentNode) b.root.parentNode.removeChild(b.root); delete node.barEls[id]; }
+    });
+    node.more.classList.toggle("hidden", hiddenCount <= 0);
+    node.more.textContent = hiddenCount > 0 ? "+ " + hiddenCount + " finished temporary bar" + (hiddenCount === 1 ? "" : "s") : "";
+  }
+
+  function buildBar() {
+    var root = el("div", "bar");
+    var top = el("div", "bar-top");
+    var desc = el("div", "desc"); var pct = el("div", "pct");
+    top.appendChild(desc); top.appendChild(pct);
+    var track = el("div", "track"); var fill = el("div", "fill"); track.appendChild(fill);
+    var meta = el("div", "meta"); var chips = el("div", "chips");
+    root.appendChild(top); root.appendChild(track); root.appendChild(meta); root.appendChild(chips);
+    return { root: root, desc: desc, pct: pct, fill: fill, meta: meta, chips: chips, postfix: null };
+  }
+
+  function metaItem(label, value) {
+    var s = el("span"); s.appendChild(document.createTextNode(label + " ")); s.appendChild(el("b", null, value)); return s;
+  }
+
+  function updateBar(b, bar, run, data) {
+    var total = bar.total, n = bar.n || 0;
+    var known = total != null && total > 0;
+    var frac = known ? Math.max(0, Math.min(1, n / total)) : null;
+    var liveRun = run.status === "running" || run.status === "idle";
+    var live = !bar.closed && liveRun;
+    var done = bar.closed && (!known || n >= total);
+    var halted = !live && !done;
+
+    b.root.className = "bar" + (live ? " live" : "") + (done ? " done" : "") + (halted ? " halted" : "") +
+      (known ? "" : " indeterminate") + (bar.position > 0 ? " child" : "");
+    b.desc.textContent = bar.desc || (bar.position > 0 ? "sub-task" : "progress");
+    b.desc.title = bar.desc || "";
+    b.pct.textContent = known ? (frac * 100).toFixed(frac < 0.1 ? 1 : 0) + "%" : (live ? "…" : "");
+    b.fill.style.width = known ? (frac * 100).toFixed(2) + "%" : "";
+
+    var elapsed = bar.elapsed || 0;
+    if (live) elapsed += Math.max(0, data.now - bar.updated + (Date.now() - fetchedAt) / 1000);
+    var unit = bar.unit || "it";
+    var scale = bar.unit_scale, div = bar.unit_divisor;
+    var rate = bar.rate;
+    b.meta.textContent = "";
+    var sep = scale ? "" : " ";
+    b.meta.appendChild(metaItem("", fmtNum(n, scale, div) + (known ? " / " + fmtNum(total, scale, div) : "") + sep + unit));
+    if (rate != null && isFinite(rate) && rate > 0) {
+      b.meta.appendChild(metaItem("", rate >= 1 || !isFinite(1 / rate)
+        ? fmtNum(rate, true, div).replace(/\.00(?=\D|$)/, "") + (scale ? "" : " ") + unit + "/s"
+        : fmtNum(1 / rate, false) + " s/" + unit));
+    }
+    b.meta.appendChild(metaItem("elapsed", fmtTime(elapsed)));
+    if (live && known && rate > 0) b.meta.appendChild(metaItem("eta", fmtTime((total - n) / rate)));
+
+    if (b.postfix !== bar.postfix) {
+      b.postfix = bar.postfix;
+      b.chips.textContent = "";
+      if (bar.postfix) {
+        bar.postfix.split(/,\s*/).forEach(function (part) {
+          if (!part) return;
+          var c = el("span", "chip"); var eq = part.indexOf("=");
+          if (eq > 0) { c.appendChild(document.createTextNode(part.slice(0, eq) + " ")); c.appendChild(el("b", null, part.slice(eq + 1))); }
+          else c.textContent = part;
+          c.title = part; b.chips.appendChild(c);
+        });
+      }
+    }
+  }
+
+  // tick elapsed/ETA between polls so the numbers feel live
+  setInterval(function () { if (lastData && !document.hidden && key) render(lastData); }, 1000);
+
+  // ---------- boot ----------
+  var params = new URLSearchParams(location.search);
+  var fromUrl = params.get("key");
+  if (fromUrl) {
+    params.delete("key");
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
+  }
+  var stored = fromUrl || localStorage.getItem(STORE_KEY);
+  if (stored) { setKey(stored); showDashboard(); } else { showWelcome(); }
+})();
+</script>
+</body>
+</html>
