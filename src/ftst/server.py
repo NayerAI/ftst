@@ -25,6 +25,7 @@ MAX_BODY = 2 * 1024 * 1024
 MAX_BARS_PER_REPORT = 2000
 STALE_AFTER = 30.0  # seconds without contact before a run counts as lost
 _RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_CUSTOM_KEY = re.compile(r"^[\x21-\x7e]{16,200}$")
 
 
 def default_db_path():
@@ -124,6 +125,20 @@ class Store:
             self._db.execute("INSERT INTO dashboards VALUES (?, ?)", (hash_key(key), time.time()))
             self._db.commit()
         return key
+
+    def register_dashboard(self, key):
+        """Create a dashboard with a key chosen by the caller.
+
+        Lets another tool (e.g. SysHealth) use its own API key for ftst too.
+        Idempotent: returns True if the dashboard was created, False if it
+        already existed.
+        """
+        if not isinstance(key, str) or not _CUSTOM_KEY.match(key):
+            raise ValueError("key must be 16-200 printable characters without spaces")
+        with self._lock:
+            cur = self._db.execute("INSERT OR IGNORE INTO dashboards VALUES (?, ?)", (hash_key(key), time.time()))
+            self._db.commit()
+        return cur.rowcount > 0
 
     def dashboard_exists(self, key):
         if not key:
@@ -330,7 +345,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(404, "unknown dashboard key")
             return self._send(200, {"ok": True})
         if path == "/api/dashboards":
-            return self._send(201, {"key": self.store.create_dashboard()})
+            wanted = body.get("key") if isinstance(body, dict) else None
+            if wanted is None:
+                return self._send(201, {"key": self.store.create_dashboard()})
+            try:
+                created = self.store.register_dashboard(wanted)
+            except ValueError as error:
+                return self._error(400, str(error))
+            return self._send(201 if created else 200, {"key": wanted})
         if path == "/api/dashboards/check":
             if self.store.dashboard_exists(self._key()):
                 return self._send(200, {"ok": True})
