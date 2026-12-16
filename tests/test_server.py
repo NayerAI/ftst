@@ -133,17 +133,3 @@ def test_cli(argv, capsys):
         main(argv)
     assert exc.value.code == 0
     assert "ftst" in capsys.readouterr().out
-
-
-def test_register_dashboard_with_own_key(server):
-    """Another tool (SysHealth) can use its own API key as the dashboard key."""
-    key = "sh_" + "a" * 32
-    assert call(server, "POST", "/api/dashboards/check", {}, key=key)[0] == 404
-    status, body = call(server, "POST", "/api/dashboards", {"key": key})
-    assert status == 201 and body["key"] == key
-    assert call(server, "POST", "/api/dashboards", {"key": key})[0] == 200  # idempotent
-    assert call(server, "POST", "/api/report", report(), key=key)[0] == 200
-    status, data = call(server, "GET", "/api/dashboard", key=key)
-    assert status == 200 and len(data["runs"]) == 1
-    assert call(server, "POST", "/api/dashboards", {"key": "short"})[0] == 400
-    assert call(server, "POST", "/api/dashboards", {"key": "has spaces in the key!!"})[0] == 400

@@ -132,7 +132,7 @@ All endpoints take the dashboard key in the `X-FTST-API` header.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/api/dashboards` | create a dashboard, returns `{"key": ...}`; with a body `{"key": "..."}` (16-200 characters) it registers that key instead, so another tool can share its API key with ftst (idempotent) |
+| `POST` | `/api/dashboards` | create a dashboard, returns `{"key": ...}` |
 | `POST` | `/api/dashboards/check` | 200 if the key exists, 404 otherwise |
 | `POST` | `/api/report` | used by the client: `{"run": {...}, "bars": [...]}` |
 | `GET` | `/api/dashboard` | runs and bars of the dashboard |
