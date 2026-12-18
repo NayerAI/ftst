@@ -10,7 +10,7 @@
 Your bars keep rendering in the terminal exactly as before. Set `FTST_HOST` and they also show up, live, in a
 modern glass-style web dashboard served by `ftst serve` on your own server, from every machine and process at once.
 
-![Dashboard](https://raw.githubusercontent.com/NayerAI/ftst/main/docs/dashboard.png)
+![Dashboard](docs/dashboard.png)
 
 ## Install
 
